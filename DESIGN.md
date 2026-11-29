@@ -24,18 +24,18 @@ Build a calm, fast Persian recruitment workspace. A user should immediately see 
 
 These are the current project tokens in `app/globals.css`; refine them through one shared theme rather than setting colors in individual pages.
 
-| Role       | Light     | Dark      | Use                      |
-| ---------- | --------- | --------- | ------------------------ |
-| Canvas     | `#f7f7f5` | `#000000` | App background           |
-| Surface    | `#ffffff` | `#0f0f0f` | Tables, dialogs, sheets  |
-| Text       | `#1f2328` | `#ffffff` | Main content             |
-| Muted text | `#6e7681` | `#d6d6d6` | Secondary information    |
-| Border     | `#ebebe8` | `#333333` | Dividers and outlines    |
-| Accent     | `#2f6f5e` | `#5fd3b0` | Primary action and focus |
+| Role       | Light                 | Dark                  | Use                      |
+| ---------- | --------------------- | --------------------- | ------------------------ |
+| Canvas     | `oklch(0.97 0 0)`     | `oklch(0.145 0 0)`    | App background           |
+| Surface    | `oklch(1 0 0)`        | `oklch(0.205 0 0)`    | Tables, dialogs, sheets  |
+| Text       | `oklch(0.145 0 0)`    | `oklch(0.985 0 0)`    | Main content             |
+| Muted text | `oklch(0.556 0 0)`    | `oklch(0.708 0 0)`    | Secondary information    |
+| Border     | `oklch(0.922 0 0)`    | `oklch(0.3 0 0)`      | Dividers and outlines    |
+| Accent     | `oklch(0.205 0 0)`    | `oklch(0.985 0 0)`    | Primary action and focus |
 
 - Font: Vazirmatn, with Tahoma and sans-serif fallbacks. Body starts at 14 px; page heading at 22–28 px; section heading at 16–20 px. Prefer weight and spacing over oversized type in data views.
 - Spacing: use a 4 px base scale (`4, 8, 12, 16, 24, 32, 48`). Page content should have a consistent maximum width and responsive side padding.
-- Radius: shared `--radius: 12px`; smaller controls may use 6–8 px. Avoid mixing many corner styles on one page.
+- Radius: shared `--radius: 18px` for surfaces and `--radius-control: 12px` for controls. Avoid mixing many corner styles on one page.
 - Icons: Lucide, 16–20 px for controls. Pair unfamiliar icons with text.
 - Status colors: reserve green, amber, and red for real status meaning. Do not use them as decorative accents.
 

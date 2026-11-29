@@ -1,13 +1,32 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect } from 'react';
+import {
+      BriefcaseBusiness,
+      ChartNoAxesCombined,
+      ClipboardList,
+      House,
+      Settings2,
+} from 'lucide-react';
+import { useEffect, type ReactNode } from 'react';
 import { platformName, type Status } from '../lib/api';
 import { refresh, useApi } from '../lib/cache';
+import {
+      Sidebar as SidebarRoot,
+      SidebarContent,
+      SidebarFooter,
+      SidebarGroup,
+      SidebarGroupLabel,
+      SidebarHeader,
+      SidebarMenu,
+      SidebarMenuItem,
+      SidebarTrigger,
+      useSidebar,
+} from '../../components/ui/sidebar';
 
 export function tokenState(t: Status['platforms'][number]['token']) {
       if (!t.hasToken) return { cls: 'bad', label: 'بدون توکن' };
-      if (!t.valid) return { cls: 'bad', label: 'توکن منقضی' };
+      if (!t.valid) return { cls: 'bad', label: 'توکن نامعتبر' };
       const mins = Math.round((new Date(t.expiresAt!).getTime() - Date.now()) / 60000);
       const label =
             mins >= 60
@@ -16,7 +35,40 @@ export function tokenState(t: Status['platforms'][number]['token']) {
       return { cls: mins < 30 ? 'warn' : 'ok', label };
 }
 
-export default function Sidebar() {
+function NavLink({
+      href,
+      label,
+      icon,
+      active,
+      status,
+}: {
+      href: string;
+      label: string;
+      icon: ReactNode;
+      active: boolean;
+      status?: ReactNode;
+}) {
+      const { setMobileOpen } = useSidebar();
+      return (
+            <SidebarMenuItem>
+                  <Link
+                        href={href}
+                        onClick={() => setMobileOpen(false)}
+                        className={`nav-item ${active ? 'active' : ''}`}
+                        aria-current={active ? 'page' : undefined}
+                        title={label}
+                  >
+                        <span className="sidebar-nav-icon" aria-hidden="true">
+                              {icon}
+                        </span>
+                        <span className="sidebar-label">{label}</span>
+                        {status && <span className="sidebar-status">{status}</span>}
+                  </Link>
+            </SidebarMenuItem>
+      );
+}
+
+export default function AppSidebar() {
       const path = usePathname();
       const onLogin = path.startsWith('/login');
       const { data: st } = useApi<Status>(onLogin ? null : 'status', { refreshInterval: 60_000 });
@@ -25,57 +77,83 @@ export default function Sidebar() {
             window.addEventListener('ats:status', load);
             return () => window.removeEventListener('ats:status', load);
       }, []);
-
       if (onLogin) return null;
       return (
-            <nav className="sidebar">
-                  <div className="logo">
-                        <i />
-                        سامانه جذب
-                  </div>
-                  <div className="nav-title">پلتفرم‌ها</div>
-                  {st?.platforms.map((p) => {
-                        const ts = tokenState(p.token);
-                        return (
-                              <Link
-                                    key={p.name}
-                                    href={`/p/${p.name}`}
-                                    className={`nav-item ${path.startsWith(`/p/${p.name}`) ? 'active' : ''}`}
-                              >
-                                    <span>{platformName(p.name)}</span>
-                                    <span className="row small faint" title={`توکن: ${ts.label}`}>
-                                          <span className={`dot ${ts.cls}`} />
-                                    </span>
-                              </Link>
-                        );
-                  })}
-                  {st && !st.platforms.length && (
-                        <div className="small faint" style={{ padding: '0 10px' }}>
-                              پلتفرمی فعال نیست
+            <SidebarRoot>
+                  <SidebarHeader>
+                        <div className="sidebar-brand">
+                              <span className="sidebar-brand-mark">A</span>
+                              <span className="sidebar-label">فضای کار ATS</span>
                         </div>
-                  )}
-                  <div className="nav-title">ابزارها</div>
-                  <Link
-                        href="/tasks"
-                        className={`nav-item ${path.startsWith('/tasks') ? 'active' : ''}`}
-                  >
-                        <span>خروجی و گزارش</span>
-                  </Link>
-                  <div className="nav-title">تنظیمات</div>
-                  <Link
-                        href="/settings"
-                        className={`nav-item ${path.startsWith('/settings') ? 'active' : ''}`}
-                  >
-                        <span>تنظیمات و اتصال‌ها</span>
-                  </Link>
-                  <div className="bottom small faint" style={{ padding: '0 10px' }}>
+                        <SidebarTrigger />
+                  </SidebarHeader>
+                  <SidebarContent>
+                        <SidebarGroup>
+                              <SidebarGroupLabel>فضای کار</SidebarGroupLabel>
+                              <SidebarMenu>
+                                    <NavLink
+                                          href="/"
+                                          label="نمای کلی"
+                                          icon={<House size={18} />}
+                                          active={path === '/'}
+                                    />
+                                    {st?.platforms.map((p) => {
+                                          const ts = tokenState(p.token);
+                                          return (
+                                                <NavLink
+                                                      key={p.name}
+                                                      href={`/p/${p.name}`}
+                                                      label={platformName(p.name)}
+                                                      icon={<BriefcaseBusiness size={18} />}
+                                                      active={path.startsWith(`/p/${p.name}`)}
+                                                      status={
+                                                            <span
+                                                                  className={`dot ${ts.cls}`}
+                                                                  title={`توکن: ${ts.label}`}
+                                                            />
+                                                      }
+                                                />
+                                          );
+                                    })}
+                                    {st && !st.platforms.length && (
+                                          <div className="sidebar-empty">هنوز منبعی متصل نیست</div>
+                                    )}
+                              </SidebarMenu>
+                        </SidebarGroup>
+                        <SidebarGroup>
+                              <SidebarGroupLabel>مدیریت</SidebarGroupLabel>
+                              <SidebarMenu>
+                                    <NavLink
+                                          href="/tasks"
+                                          label="وظایف"
+                                          icon={<ClipboardList size={18} />}
+                                          active={path.startsWith('/tasks')}
+                                    />
+                                    <NavLink
+                                          href="/report"
+                                          label="گزارش‌ها"
+                                          icon={<ChartNoAxesCombined size={18} />}
+                                          active={path.startsWith('/report')}
+                                    />
+                                    <NavLink
+                                          href="/settings"
+                                          label="تنظیمات"
+                                          icon={<Settings2 size={18} />}
+                                          active={path.startsWith('/settings')}
+                                    />
+                              </SidebarMenu>
+                        </SidebarGroup>
+                  </SidebarContent>
+                  <SidebarFooter>
                         {st &&
                               (st.ai.provider === 'keyword' ? (
-                                    <span className="badge warn">هوش مصنوعی خاموش</span>
+                                    <span className="badge warn sidebar-label">
+                                          حالت بدون هوش مصنوعی
+                                    </span>
                               ) : (
-                                    <span className="ltr">AI · {st.ai.model}</span>
+                                    <span className="sidebar-label ltr">AI · {st.ai.model}</span>
                               ))}
-                  </div>
-            </nav>
+                  </SidebarFooter>
+            </SidebarRoot>
       );
 }

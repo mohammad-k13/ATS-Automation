@@ -3,6 +3,7 @@ import './globals.css';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import { CacheProvider } from './lib/cache';
+import { SidebarProvider } from '../components/ui/sidebar';
 
 export const metadata: Metadata = { title: 'سامانه جذب', description: 'غربالگری هوشمند رزومه‌ها' };
 
@@ -19,13 +20,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                   </head>
                   <body>
                         <CacheProvider>
-                              <div className="shell">
+                              <SidebarProvider>
                                     <Sidebar />
                                     <div className="main-col">
                                           <Header />
                                           <main className="content">{children}</main>
                                     </div>
-                              </div>
+                              </SidebarProvider>
                         </CacheProvider>
                   </body>
             </html>
