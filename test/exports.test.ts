@@ -78,18 +78,19 @@ test('xlsx file is valid (opened with python openpyxl when available)', () => {
       const file = path.join(os.tmpdir(), `ats-test-${process.pid}.xlsx`);
       fs.writeFileSync(file, data);
 
-      const py = spawnSync(
-            'python3',
-            [
-                  '-c',
-                  `import openpyxl,sys; ws=openpyxl.load_workbook(sys.argv[1]).active; print(ws.title, ws.sheet_view.rightToLeft, [[c.value for c in r] for r in ws.iter_rows()])`,
-                  file,
-            ],
-            { encoding: 'utf8' },
-      );
-      fs.unlinkSync(file);
-      if (py.status !== 0 && /No module named/.test(py.stderr)) return; // openpyxl not installed
-      assert.equal(py.status, 0, py.stderr);
-      assert.match(py.stdout, /گزارش  تست True/);
-      assert.match(py.stdout, /'علی & <رضا>', 88/);
+  const py = spawnSync(
+    'python3',
+    [
+      '-c',
+      `import openpyxl,sys; ws=openpyxl.load_workbook(sys.argv[1]).active; print(ws.title, ws.sheet_view.rightToLeft, [[c.value for c in r] for r in ws.iter_rows()])`,
+      file,
+    ],
+    // Python on Windows prints with cp1252 by default and cannot print Persian
+    { encoding: 'utf8', env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' } },
+  );
+  fs.unlinkSync(file);
+  if (py.status !== 0 && /No module named/.test(py.stderr)) return; // openpyxl not installed
+  assert.equal(py.status, 0, py.stderr);
+  assert.match(py.stdout, /گزارش  تست True/);
+  assert.match(py.stdout, /'علی & <رضا>', 88/);
 });

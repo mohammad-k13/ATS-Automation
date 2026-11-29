@@ -126,29 +126,61 @@ export default function ChatView({
             box.current?.scrollTo({ top: box.current.scrollHeight, behavior: 'smooth' });
       }, [msgs.length, busy]);
 
-      const send = async (message: string, extraFocus: string[] = []) => {
-            if (!message.trim() || busy) return;
-            setErr('');
-            setBusy(true);
-            setOptimistic({ role: 'user', content: message });
-            setText('');
-            try {
-                  const t = await api<Thread>(`${base}/chat`, {
-                        body: {
-                              threadId,
-                              message,
-                              focusIds: [...new Set([...focusIds, ...extraFocus])],
-                        },
-                  });
-                  await mutate(`${base}/threads/${t.id}`, t, { revalidate: false });
-                  mutate(`${base}/threads`);
-                  if (t.id !== threadId) onThreadChange(t.id);
-            } catch (e: any) {
-                  setErr(e.message);
-                  setText(message);
-            } finally {
-                  setOptimistic(null);
-                  setBusy(false);
+  return (
+    <div className={`chat-view ${large ? 'large' : ''}`}>
+      <div className="chat-msgs" ref={box}>
+        {!msgs.length && !busy && (
+          <div className="stack">
+            <div className="small muted">
+              دستیار متن آگهی، شرایط، خلاصهٔ همهٔ رزومه‌ها و گفتگوهای دیگر همین آگهی را می‌داند.
+              مستقیم بپرسید، یا بخواهید خروجی اکسل بدهد. برای بررسی رزومهٔ کامل، آن را در جدول انتخاب
+              کنید یا نام فرد را بنویسید.
+            </div>
+            <div className="suggest">
+              {SUGGEST.map((s) => (
+                <button key={s} onClick={() => send(s)}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {threadId && q.firstLoad && <div className="skeleton" style={{ height: 80 }} />}
+        {msgs.map((m, i) => (
+          <div key={i} className={`msg ${m.role}`}>
+            {m.role === 'assistant' ? <Markdown text={m.content} /> : m.content}
+            {m.exports?.map((t) => (
+              <ExportCard key={t.id} t={t} />
+            ))}
+          </div>
+        ))}
+        {busy && <div className="typing">در حال نوشتن…</div>}
+      </div>
+      <form
+        className="chat-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(text);
+        }}
+      >
+        {focusIds.length > 0 && (
+          <div className="small">
+            <span className="badge accent">
+              {fa(focusIds.length)} رزومهٔ انتخاب‌شده با جزئیات کامل بررسی می‌شود
+            </span>
+          </div>
+        )}
+        {err && <div className="error-text">{err}</div>}
+        <textarea
+          className="textarea"
+          rows={large ? 3 : 2}
+          value={text}
+          placeholder="سؤال یا درخواست گزارش خود را بنویسید…"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              send(text);
             }
       };
 

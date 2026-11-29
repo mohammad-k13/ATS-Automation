@@ -148,18 +148,18 @@ export class Db {
                   );
       }
 
-      getKv<T>(key: string): { value: T; updatedAt: string } | null {
-            const r = this.db.prepare('SELECT json, updated_at FROM kv WHERE key=?').get(key) as
-                  { json: string; updated_at: string } | undefined;
-            return r ? { value: JSON.parse(r.json) as T, updatedAt: r.updated_at } : null;
-      }
-      setKv(key: string, value: unknown) {
-            this.db
-                  .prepare(
-                        'INSERT INTO kv (key,json,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET json=excluded.json, updated_at=excluded.updated_at',
-                  )
-                  .run(key, JSON.stringify(value), new Date().toISOString());
-      }
+  getKv<T>(key: string): { value: T; updatedAt: string } | null {
+    const r = this.db.prepare('SELECT json, updated_at FROM kv WHERE key=?').get(key) as
+      { json: string; updated_at: string } | undefined;
+    return r ? { value: JSON.parse(r.json) as T, updatedAt: r.updated_at } : null;
+  }
+  setKv(key: string, value: unknown) {
+    this.db
+      .prepare(
+        'INSERT INTO kv (key,json,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET json=excluded.json, updated_at=excluded.updated_at',
+      )
+      .run(key, JSON.stringify(value), new Date().toISOString());
+  }
 
       getJobMeta(
             source: string,
@@ -268,54 +268,45 @@ export class Db {
                   .all(...args) as unknown as (Row & { unit: string | null })[];
       }
 
-      // ---- chat threads (several conversations per job)
-      listThreads(source: string, jobId: string): ThreadRow[] {
-            this.migrateLegacyChat(source, jobId);
-            return this.db
-                  .prepare(
-                        'SELECT * FROM chat_threads WHERE source=? AND job_id=? ORDER BY updated_at DESC',
-                  )
-                  .all(source, jobId) as unknown as ThreadRow[];
-      }
-      getThread(id: string): ThreadRow | undefined {
-            return this.db.prepare('SELECT * FROM chat_threads WHERE id=?').get(id) as
-                  ThreadRow | undefined;
-      }
-      createThread(
-            source: string,
-            jobId: string,
-            title: string,
-            messages: unknown[] = [],
-      ): ThreadRow {
-            const id = randomUUID();
-            const now = new Date().toISOString();
-            this.db
-                  .prepare(
-                        'INSERT INTO chat_threads (id,source,job_id,title,messages_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
-                  )
-                  .run(id, source, jobId, title, JSON.stringify(messages), now, now);
-            return this.getThread(id)!;
-      }
-      saveThread(id: string, fields: { title?: string; messages?: unknown[] }) {
-            if (fields.title !== undefined)
-                  this.db
-                        .prepare('UPDATE chat_threads SET title=? WHERE id=?')
-                        .run(fields.title, id);
-            if (fields.messages !== undefined)
-                  this.db
-                        .prepare('UPDATE chat_threads SET messages_json=?, updated_at=? WHERE id=?')
-                        .run(JSON.stringify(fields.messages), new Date().toISOString(), id);
-      }
-      deleteThread(id: string) {
-            this.db.prepare('DELETE FROM chat_threads WHERE id=?').run(id);
-      }
-      /** the old single chat per job becomes the first thread */
-      private migrateLegacyChat(source: string, jobId: string) {
-            const old = this.getChat(source, jobId);
-            if (!old.length) return;
-            this.createThread(source, jobId, 'گفتگوی قبلی', old);
-            this.db.prepare('DELETE FROM chats WHERE source=? AND job_id=?').run(source, jobId);
-      }
+  // ---- chat threads (several conversations per job)
+  listThreads(source: string, jobId: string): ThreadRow[] {
+    this.migrateLegacyChat(source, jobId);
+    return this.db
+      .prepare('SELECT * FROM chat_threads WHERE source=? AND job_id=? ORDER BY updated_at DESC')
+      .all(source, jobId) as unknown as ThreadRow[];
+  }
+  getThread(id: string): ThreadRow | undefined {
+    return this.db.prepare('SELECT * FROM chat_threads WHERE id=?').get(id) as
+      ThreadRow | undefined;
+  }
+  createThread(source: string, jobId: string, title: string, messages: unknown[] = []): ThreadRow {
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        'INSERT INTO chat_threads (id,source,job_id,title,messages_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?)',
+      )
+      .run(id, source, jobId, title, JSON.stringify(messages), now, now);
+    return this.getThread(id)!;
+  }
+  saveThread(id: string, fields: { title?: string; messages?: unknown[] }) {
+    if (fields.title !== undefined)
+      this.db.prepare('UPDATE chat_threads SET title=? WHERE id=?').run(fields.title, id);
+    if (fields.messages !== undefined)
+      this.db
+        .prepare('UPDATE chat_threads SET messages_json=?, updated_at=? WHERE id=?')
+        .run(JSON.stringify(fields.messages), new Date().toISOString(), id);
+  }
+  deleteThread(id: string) {
+    this.db.prepare('DELETE FROM chat_threads WHERE id=?').run(id);
+  }
+  /** the old single chat per job becomes the first thread */
+  private migrateLegacyChat(source: string, jobId: string) {
+    const old = this.getChat(source, jobId);
+    if (!old.length) return;
+    this.createThread(source, jobId, 'گفتگوی قبلی', old);
+    this.db.prepare('DELETE FROM chats WHERE source=? AND job_id=?').run(source, jobId);
+  }
 
       getChat(source: string, jobId: string): { role: 'user' | 'assistant'; content: string }[] {
             const r = this.db
@@ -337,11 +328,10 @@ export class Db {
                   .run(source, jobId, JSON.stringify(messages), new Date().toISOString());
       }
 
-      get(source: string, id: string): Row | undefined {
-            return this.db
-                  .prepare('SELECT * FROM applications WHERE source=? AND id=?')
-                  .get(source, id) as Row | undefined;
-      }
+  get(source: string, id: string): Row | undefined {
+    return this.db.prepare('SELECT * FROM applications WHERE source=? AND id=?').get(source, id) as
+      Row | undefined;
+  }
 
       /** Done = accepted/rejected, or errored too many times. */
       isDone(source: string, id: string, maxAttempts = 3): boolean {

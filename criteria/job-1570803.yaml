@@ -1,8 +1,8 @@
 # نگهبان (jobvision #1570803) - edited from the dashboard
 name: job-1570803
 match:
-      jobIds:
-            - '1570803'
+  jobIds:
+    - '1570803'
 threshold: 70
 mustHave: []
 niceToHave: []
