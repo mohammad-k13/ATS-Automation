@@ -56,10 +56,10 @@ export default function Sidebar() {
                   )}
                   <div className="nav-title">ابزارها</div>
                   <Link
-                        href="/tasks"
-                        className={`nav-item ${path.startsWith('/tasks') ? 'active' : ''}`}
+                        href="/reporting-preview"
+                        className={`nav-item ${path.startsWith('/reporting-preview') || path.startsWith('/tasks') || path === '/report' ? 'active' : ''}`}
                   >
-                        <span>خروجی و گزارش</span>
+                        <span>گزارش‌ها</span>
                   </Link>
                   <div className="nav-title">تنظیمات</div>
                   <Link

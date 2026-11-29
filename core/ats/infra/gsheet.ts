@@ -13,9 +13,11 @@ const SECRET = "${secret}";
 
 function doPost(e) {
   const out = (o) => ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+  let stage = 'request';
   try {
     const req = JSON.parse(e.postData.contents);
     if (req.secret !== SECRET) return out({ ok: false, error: "secret اشتباه است" });
+    stage = 'open spreadsheet';
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     if (req.action === "tabs") {
       // every tab with its header row and number of data rows
@@ -26,6 +28,7 @@ function doPost(e) {
       }));
       return out({ ok: true, title: ss.getName(), tabs });
     }
+    stage = 'open tab';
     let sh = req.sheet ? ss.getSheetByName(req.sheet) : ss.getSheets()[0];
     if (!sh && req.action === "append" && req.create && req.headers) {
       // a new tab asked for by name: create it with its header row
@@ -35,12 +38,40 @@ function doPost(e) {
       sh.setRightToLeft(true);
     }
     if (!sh) return out({ ok: false, error: "برگه پیدا نشد: " + req.sheet });
+    stage = 'read headers';
     const lastCol = Math.max(sh.getLastColumn(), 1);
     const lastRow = sh.getLastRow();
     const headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0];
 
     if (req.action === "info") {
-      return out({ ok: true, sheets: ss.getSheets().map((s) => s.getName()), sheet: sh.getName(), headers, rows: Math.max(lastRow - 1, 0), title: ss.getName() });
+      stage = 'read template';
+      const warnings = [];
+      let sample = [];
+      try { sample = lastRow > 1 ? sh.getRange(2, 1, Math.min(lastRow - 1, 2), lastCol).getDisplayValues() : []; }
+      catch (err) { warnings.push('sample: ' + String(err)); }
+      let nextRules = Array(lastCol).fill(null);
+      let templateRules = Array(lastCol).fill(null);
+      try { nextRules = sh.getRange(Math.max(lastRow + 1, 2), 1, 1, lastCol).getDataValidations()[0]; }
+      catch (err) { warnings.push('nextRules: ' + String(err)); }
+      try { templateRules = sh.getRange(2, 1, 1, lastCol).getDataValidations()[0]; }
+      catch (err) { warnings.push('templateRules: ' + String(err)); }
+      const rules = nextRules.map((rule, index) => rule || templateRules[index]);
+      const validations = rules.map((rule, index) => {
+        if (!rule) return null;
+        try {
+          const type = String(rule.getCriteriaType());
+          if (type === 'VALUE_IN_LIST') return { type: 'list', values: rule.getCriteriaValues()[0].map(String), strict: !rule.getAllowInvalid() };
+          if (type === 'VALUE_IN_RANGE') {
+            const range = rule.getCriteriaValues()[0];
+            return { type: 'range', values: [...new Set(range.getDisplayValues().flat().filter(String))], strict: !rule.getAllowInvalid() };
+          }
+          return { type: type, values: [], strict: !rule.getAllowInvalid() };
+        } catch (err) {
+          warnings.push('validation[' + index + ']: ' + String(err));
+          return { type: 'unavailable', values: [], strict: true };
+        }
+      });
+      return out({ ok: true, sheets: ss.getSheets().map((s) => s.getName()), sheet: sh.getName(), headers, sample, validations, warnings, rows: Math.max(lastRow - 1, 0), title: ss.getName() });
     }
     if (req.action === "keys") {
       const col = headers.indexOf(req.column) + 1;
@@ -54,10 +85,14 @@ function doPost(e) {
       const lock = LockService.getDocumentLock();
       lock.waitLock(30000);
       try {
+        const receiptKey = req.receipt ? 'report_' + req.receipt : '';
+        const properties = PropertiesService.getDocumentProperties();
+        if (receiptKey && properties.getProperty(receiptKey)) return out({ ok: true, added: 0, duplicate: true });
         const start = sh.getLastRow() + 1;
         const range = sh.getRange(start, 1, rows.length, rows[0].length);
         range.setNumberFormat("@"); // keep phone numbers and dates as text (no lost leading zero)
         range.setValues(rows);
+        if (receiptKey) properties.setProperty(receiptKey, String(start));
       } finally {
         lock.releaseLock();
       }
@@ -65,7 +100,7 @@ function doPost(e) {
     }
     return out({ ok: false, error: "action نامعتبر" });
   } catch (err) {
-    return out({ ok: false, error: String(err) });
+    return out({ ok: false, error: stage + ': ' + String(err) });
   }
 }
 `;
