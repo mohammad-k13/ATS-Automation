@@ -3,8 +3,8 @@
 import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import * as Dialog from '@radix-ui/react-dialog';
 import { MessageCircle, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { platformName } from '../lib/api';
 import { useApi } from '../lib/cache';
 import { SidebarTrigger } from '../../components/ui/sidebar';
@@ -118,33 +118,50 @@ function HeaderInner() {
       const jobId = jobContext ? (params.id ?? '__global__') : '__global__';
       const [chatOpen, setChatOpen] = useState(false);
       const [threadId, setThreadId] = useState<string | null>(null);
+      const [shell, setShell] = useState<HTMLElement | null>(null);
       useEffect(() => setThreadId(null), [src, jobId]);
+      useEffect(() => {
+            const element = document.querySelector<HTMLElement>('.shell');
+            setShell(element);
+      }, []);
+      useEffect(() => {
+            if (!shell) return;
+            shell.dataset.assistantOpen = String(chatOpen);
+            return () => {
+                  delete shell.dataset.assistantOpen;
+            };
+      }, [shell, chatOpen]);
       if (path.startsWith('/login')) return null;
       return (
-            <header className="app-header">
-                  <SidebarTrigger className="mobile-sidebar-trigger" />
-                  <Breadcrumb items={crumbs} />
-                  <Logout />
-                  <Dialog.Root open={chatOpen} onOpenChange={setChatOpen}>
-                        <Dialog.Trigger asChild>
-                              <button
-                                    className="btn sm ghost assistant-drawer-trigger"
-                                    aria-label="باز کردن دستیار"
-                                    title="دستیار استخدام"
-                              >
-                                    <MessageCircle size={18} />
-                                    <span className="l">دستیار</span>
-                              </button>
-                        </Dialog.Trigger>
-                        <Dialog.Portal>
-                              <Dialog.Overlay className="assistant-drawer-overlay" />
-                              <Dialog.Content
+            <>
+                  <header className="app-header">
+                        <SidebarTrigger className="mobile-sidebar-trigger" />
+                        <Breadcrumb items={crumbs} />
+                        <Logout />
+                        <button
+                              type="button"
+                              className="btn sm ghost assistant-drawer-trigger"
+                              aria-label={chatOpen ? 'بستن دستیار' : 'باز کردن دستیار'}
+                              aria-expanded={chatOpen}
+                              aria-controls="assistant-dock"
+                              onClick={() => setChatOpen((value) => !value)}
+                        >
+                              <MessageCircle size={18} />
+                              <span className="l">دستیار</span>
+                        </button>
+                        <ThemeToggle />
+                  </header>
+                  {shell &&
+                        chatOpen &&
+                        createPortal(
+                              <aside
+                                    id="assistant-dock"
                                     className="assistant-drawer"
                                     dir="rtl"
-                                    aria-describedby={undefined}
+                                    aria-label="دستیار استخدام"
                               >
                                     <div className="assistant-drawer-head">
-                                          <Dialog.Title>دستیار استخدام</Dialog.Title>
+                                          <h2>دستیار استخدام</h2>
                                           <div className="row">
                                                 <Link
                                                       href="/assistant"
@@ -153,14 +170,14 @@ function HeaderInner() {
                                                 >
                                                       صفحه کامل
                                                 </Link>
-                                                <Dialog.Close asChild>
-                                                      <button
-                                                            className="btn sm ghost"
-                                                            aria-label="بستن دستیار"
-                                                      >
-                                                            <X size={18} />
-                                                      </button>
-                                                </Dialog.Close>
+                                                <button
+                                                      type="button"
+                                                      className="btn sm ghost"
+                                                      aria-label="بستن دستیار"
+                                                      onClick={() => setChatOpen(false)}
+                                                >
+                                                      <X size={18} />
+                                                </button>
                                           </div>
                                     </div>
                                     <ChatView
@@ -170,11 +187,10 @@ function HeaderInner() {
                                           threadId={threadId}
                                           onThreadChange={setThreadId}
                                     />
-                              </Dialog.Content>
-                        </Dialog.Portal>
-                  </Dialog.Root>
-                  <ThemeToggle />
-            </header>
+                              </aside>,
+                              shell,
+                        )}
+            </>
       );
 }
 

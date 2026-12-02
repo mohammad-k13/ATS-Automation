@@ -2268,23 +2268,27 @@ input[type='range'].partial-range {
       }
 }
 
-.assistant-drawer-overlay {
-      position: fixed;
-      inset: 0;
-      z-index: 70;
-      background: rgb(0 0 0 / 35%);
+.shell[data-assistant-open='true'] {
+      grid-template-columns: 272px minmax(0, 1fr) minmax(320px, 390px);
+}
+.shell[data-sidebar-state='collapsed'][data-assistant-open='true'] {
+      grid-template-columns: 88px minmax(0, 1fr) minmax(320px, 390px);
 }
 .assistant-drawer {
-      position: fixed;
-      inset-block: 0;
-      inset-inline-start: 0;
-      z-index: 71;
+      position: sticky;
+      top: 16px;
+      grid-column: 3;
+      grid-row: 1;
       display: flex;
       flex-direction: column;
-      width: min(440px, 100vw);
+      min-width: 0;
+      height: calc(100vh - 32px);
+      margin: 16px 12px 16px 0;
       background: var(--panel);
-      border-inline-end: 1px solid var(--line);
-      box-shadow: 0 12px 40px rgb(0 0 0 / 18%);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: 0 8px 28px rgb(0 0 0 / 0.05);
+      overflow: hidden;
 }
 .assistant-drawer-head {
       display: flex;
@@ -2309,4 +2313,28 @@ input[type='range'].partial-range {
 }
 .assistant-drawer .chat-form {
       flex-shrink: 0;
+}
+@media (max-width: 1100px) {
+      .shell[data-assistant-open='true'] {
+            grid-template-columns: 272px minmax(0, 1fr) minmax(300px, 340px);
+      }
+      .shell[data-sidebar-state='collapsed'][data-assistant-open='true'] {
+            grid-template-columns: 88px minmax(0, 1fr) minmax(300px, 340px);
+      }
+}
+@media (max-width: 760px) {
+      .shell[data-assistant-open='true'],
+      .shell[data-sidebar-state='collapsed'][data-assistant-open='true'] {
+            grid-template-columns: minmax(0, 1fr);
+      }
+      .assistant-drawer {
+            position: fixed;
+            inset-block: 80px 12px;
+            inset-inline-end: 12px;
+            inset-inline-start: 12px;
+            width: auto;
+            height: auto;
+            margin: 0;
+            z-index: 30;
+      }
 }
