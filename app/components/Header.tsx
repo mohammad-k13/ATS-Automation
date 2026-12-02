@@ -2,10 +2,14 @@
 
 import { useParams, usePathname, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
+import * as Dialog from '@radix-ui/react-dialog';
+import { MessageCircle, X } from 'lucide-react';
 import { platformName } from '../lib/api';
 import { useApi } from '../lib/cache';
 import { SidebarTrigger } from '../../components/ui/sidebar';
 import { Breadcrumb, type BreadcrumbEntry } from '../../components/ui/breadcrumb';
+import ChatView from './chat/ChatView';
 
 function useCrumbs(): BreadcrumbEntry[] {
       const path = usePathname();
@@ -108,12 +112,67 @@ function Logout() {
 function HeaderInner() {
       const crumbs = useCrumbs();
       const path = usePathname();
+      const params = useParams<{ src?: string; id?: string }>();
+      const jobContext = /^\/p\/[^/]+\/jobs\/[^/]+/.test(path);
+      const src = jobContext ? (params.src ?? '__global__') : '__global__';
+      const jobId = jobContext ? (params.id ?? '__global__') : '__global__';
+      const [chatOpen, setChatOpen] = useState(false);
+      const [threadId, setThreadId] = useState<string | null>(null);
+      useEffect(() => setThreadId(null), [src, jobId]);
       if (path.startsWith('/login')) return null;
       return (
             <header className="app-header">
                   <SidebarTrigger className="mobile-sidebar-trigger" />
                   <Breadcrumb items={crumbs} />
                   <Logout />
+                  <Dialog.Root open={chatOpen} onOpenChange={setChatOpen}>
+                        <Dialog.Trigger asChild>
+                              <button
+                                    className="btn sm ghost assistant-drawer-trigger"
+                                    aria-label="باز کردن دستیار"
+                                    title="دستیار استخدام"
+                              >
+                                    <MessageCircle size={18} />
+                                    <span className="l">دستیار</span>
+                              </button>
+                        </Dialog.Trigger>
+                        <Dialog.Portal>
+                              <Dialog.Overlay className="assistant-drawer-overlay" />
+                              <Dialog.Content
+                                    className="assistant-drawer"
+                                    dir="rtl"
+                                    aria-describedby={undefined}
+                              >
+                                    <div className="assistant-drawer-head">
+                                          <Dialog.Title>دستیار استخدام</Dialog.Title>
+                                          <div className="row">
+                                                <Link
+                                                      href="/assistant"
+                                                      onClick={() => setChatOpen(false)}
+                                                      className="btn sm ghost"
+                                                >
+                                                      صفحه کامل
+                                                </Link>
+                                                <Dialog.Close asChild>
+                                                      <button
+                                                            className="btn sm ghost"
+                                                            aria-label="بستن دستیار"
+                                                      >
+                                                            <X size={18} />
+                                                      </button>
+                                                </Dialog.Close>
+                                          </div>
+                                    </div>
+                                    <ChatView
+                                          key={`${src}:${jobId}`}
+                                          src={src}
+                                          jobId={jobId}
+                                          threadId={threadId}
+                                          onThreadChange={setThreadId}
+                                    />
+                              </Dialog.Content>
+                        </Dialog.Portal>
+                  </Dialog.Root>
                   <ThemeToggle />
             </header>
       );

@@ -1,6 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { downloadXlsx } from '@/core/ats/infra/xlsx';
 import { fa } from '../../lib/api';
@@ -40,6 +41,62 @@ const GLOBAL_SUGGEST = [
       'موقعیت‌های شغلی ذخیره‌شده را خلاصه کن',
       'کدام واحد بیشترین رزومه را دریافت کرده است؟',
 ];
+
+function stepLabel(step: string, running = false) {
+      if (step === 'request') return 'درخواست در سرور دریافت شد';
+      if (step === 'context') return 'داده‌های محدوده بارگذاری شد';
+      if (step === 'model')
+            return running ? 'در حال دریافت پاسخ هوش مصنوعی' : 'پاسخ هوش مصنوعی دریافت شد';
+      return 'پاسخ در گفتگو ذخیره شد';
+}
+
+function ProgressSteps({ steps, busy, error }: { steps: string[]; busy: boolean; error?: string }) {
+      return (
+            <details className="chat-progress" open={busy || undefined}>
+                  <summary>
+                        {busy ? (
+                              <LoaderCircle className="chat-progress-spin" size={16} />
+                        ) : error ? (
+                              <CircleAlert size={16} />
+                        ) : (
+                              <Check size={16} />
+                        )}
+                        <span>
+                              {busy
+                                    ? 'در حال پاسخ‌گویی…'
+                                    : error
+                                      ? 'درخواست کامل نشد'
+                                      : 'مراحل انجام پاسخ'}
+                        </span>
+                  </summary>
+                  <ol>
+                        {steps.map((step, index) => {
+                              const running =
+                                    busy && index === steps.length - 1 && step === 'model';
+                              return (
+                                    <li key={`${step}-${index}`}>
+                                          {running ? (
+                                                <LoaderCircle
+                                                      className="chat-progress-spin"
+                                                      size={14}
+                                                />
+                                          ) : (
+                                                <Check size={14} />
+                                          )}
+                                          <span>{stepLabel(step, running)}</span>
+                                    </li>
+                              );
+                        })}
+                        {busy && steps.length === 0 && (
+                              <li>
+                                    <LoaderCircle className="chat-progress-spin" size={14} />
+                                    در حال ارسال درخواست…
+                              </li>
+                        )}
+                  </ol>
+            </details>
+      );
+}
 
 function ExportCard({ t }: { t: ExportTable }) {
       const [open, setOpen] = useState(false);
@@ -242,86 +299,49 @@ export default function ChatView({
                               <div className="skeleton" style={{ height: 80 }} />
                         )}
                         {msgs.map((m, i) => (
-                              <div key={i} className={`msg ${m.role}`}>
-                                    {m.role === 'assistant' ? (
-                                          <Markdown text={m.content} />
-                                    ) : (
-                                          m.content
-                                    )}
-                                    {m.exports?.map((t) => (
-                                          <ExportCard key={t.id} t={t} />
-                                    ))}
-                                    {m.controls?.map((control, index) =>
-                                          control.action === 'navigate' ? (
-                                                <Button
-                                                      key={index}
-                                                      asChild
-                                                      variant="outline"
-                                                      size="sm"
-                                                >
-                                                      <Link href={control.value}>
-                                                            {control.label}
-                                                      </Link>
-                                                </Button>
+                              <div key={i} className="chat-message-group">
+                                    <div className={`msg ${m.role}`}>
+                                          {m.role === 'assistant' ? (
+                                                <Markdown text={m.content} />
                                           ) : (
-                                                <Button
-                                                      key={index}
-                                                      variant="outline"
-                                                      size="sm"
-                                                      onClick={() => send(control.value)}
-                                                >
-                                                      {control.label}
-                                                </Button>
-                                          ),
-                                    )}
+                                                m.content
+                                          )}
+                                          {m.exports?.map((t) => (
+                                                <ExportCard key={t.id} t={t} />
+                                          ))}
+                                          {m.controls?.map((control, index) =>
+                                                control.action === 'navigate' ? (
+                                                      <Button
+                                                            key={index}
+                                                            asChild
+                                                            variant="outline"
+                                                            size="sm"
+                                                      >
+                                                            <Link href={control.value}>
+                                                                  {control.label}
+                                                            </Link>
+                                                      </Button>
+                                                ) : (
+                                                      <Button
+                                                            key={index}
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => send(control.value)}
+                                                      >
+                                                            {control.label}
+                                                      </Button>
+                                                ),
+                                          )}
+                                    </div>
                                     {m.steps?.length ? (
-                                          <details className="chat-steps">
-                                                <summary>مراحل انجام پاسخ</summary>
-                                                <ol>
-                                                      {m.steps.map((step) => (
-                                                            <li key={step}>
-                                                                  {step === 'context'
-                                                                        ? 'داده‌های محدوده بارگذاری شد'
-                                                                        : step === 'model'
-                                                                          ? 'پاسخ هوش مصنوعی دریافت شد'
-                                                                          : 'پاسخ در گفتگو ذخیره شد'}
-                                                            </li>
-                                                      ))}
-                                                </ol>
-                                          </details>
+                                          <ProgressSteps steps={m.steps} busy={false} />
                                     ) : null}
                               </div>
                         ))}
-                        {(busy || steps.length > 0) && (
-                              <details
-                                    key={busy ? 'running' : 'finished'}
-                                    className="chat-steps"
-                                    open={busy || undefined}
-                              >
-                                    <summary>
-                                          {busy
-                                                ? 'در حال انجام درخواست…'
-                                                : err
-                                                  ? 'درخواست کامل نشد'
-                                                  : 'مراحل انجام درخواست'}
-                                    </summary>
-                                    <ol>
-                                          {steps.map((step, index) => (
-                                                <li key={index}>
-                                                      {step === 'request'
-                                                            ? 'درخواست در سرور دریافت شد'
-                                                            : step === 'context'
-                                                              ? 'داده‌های محدوده بارگذاری شد'
-                                                              : step === 'model'
-                                                                ? 'در حال دریافت پاسخ هوش مصنوعی'
-                                                                : 'پاسخ ذخیره شد'}
-                                                </li>
-                                          ))}
-                                    </ol>
-                              </details>
-                        )}
-                        {busy && <div className="typing">در حال پاسخ‌گویی…</div>}
                   </div>
+                  {(busy || (steps.length > 0 && (err || !threadId))) && (
+                        <ProgressSteps steps={steps} busy={busy} error={err} />
+                  )}
                   <form
                         className="chat-form"
                         onSubmit={(e) => {
