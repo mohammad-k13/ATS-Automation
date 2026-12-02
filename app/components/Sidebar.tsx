@@ -7,6 +7,7 @@ import {
       ClipboardList,
       House,
       Settings2,
+      Bot,
 } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { platformName, type Status } from '../lib/api';
@@ -128,6 +129,15 @@ export default function AppSidebar() {
                                           label="وظایف"
                                           icon={<ClipboardList size={18} />}
                                           active={path.startsWith('/tasks')}
+                                    />
+                                    <NavLink
+                                          href="/assistant"
+                                          label="دستیار استخدام"
+                                          icon={<Bot size={18} />}
+                                          active={
+                                                path.startsWith('/assistant') ||
+                                                path.endsWith('/chat')
+                                          }
                                     />
                                     <NavLink
                                           href="/report"

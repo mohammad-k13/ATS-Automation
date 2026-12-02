@@ -28,6 +28,7 @@ type H = (p: Record<string, string>, body: any, query: URLSearchParams) => unkno
 // [method, pattern, handler]  — :name captures a segment
 const routes: [string, string, H][] = [
       ['GET', 'status', () => svc.status()],
+      ['GET', 'assistant/context', () => svc.assistantContexts()],
       ['GET', 'sources', () => svc.readSourcesYaml()],
       ['PUT', 'sources', (_, b) => svc.saveSourcesYaml(String(b?.text ?? ''))],
       ['POST', 'platforms/:src/token', (p, b) => svc.setToken(p.src, String(b?.token ?? ''))],

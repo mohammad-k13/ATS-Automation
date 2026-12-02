@@ -1,7 +1,9 @@
 'use client';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { downloadXlsx } from '@/core/ats/infra/xlsx';
-import { api, fa } from '../../lib/api';
+import { fa } from '../../lib/api';
 import { mutate, useApi } from '../../lib/cache';
 import Markdown from './Markdown';
 
@@ -16,6 +18,8 @@ export interface Msg {
       content: string;
       exports?: ExportTable[];
       at?: string;
+      steps?: string[];
+      controls?: { label: string; action: 'reply' | 'navigate'; value: string }[];
 }
 export interface Thread {
       id: string;
@@ -30,6 +34,11 @@ const SUGGEST = [
       'چرا بیشتر رزومه‌ها رد شدند؟',
       'اکسل افراد قبول و تایید نسبی با تلفن، امتیاز و هشدارها',
       'چه کسی را برای مصاحبه پیشنهاد می‌کنی؟',
+];
+const GLOBAL_SUGGEST = [
+      'در همهٔ منابع چند کارجوی تایید شده داریم؟',
+      'موقعیت‌های شغلی ذخیره‌شده را خلاصه کن',
+      'کدام واحد بیشترین رزومه را دریافت کرده است؟',
 ];
 
 function ExportCard({ t }: { t: ExportTable }) {
@@ -120,6 +129,7 @@ export default function ChatView({
       const [text, setText] = useState('');
       const [busy, setBusy] = useState(false);
       const [err, setErr] = useState('');
+      const [steps, setSteps] = useState<string[]>([]);
       const box = useRef<HTMLDivElement>(null);
 
       useEffect(() => {
@@ -132,14 +142,44 @@ export default function ChatView({
             setBusy(true);
             setOptimistic({ role: 'user', content: message });
             setText('');
+            setSteps([]);
             try {
-                  const t = await api<Thread>(`${base}/chat`, {
-                        body: {
+                  const response = await fetch('/api/assistant/stream', {
+                        method: 'POST',
+                        headers: { 'content-type': 'application/json' },
+                        body: JSON.stringify({
+                              src,
+                              jobId,
                               threadId,
                               message,
                               focusIds: [...new Set([...focusIds, ...extraFocus])],
-                        },
+                        }),
                   });
+                  if (!response.ok) throw new Error((await response.json()).error ?? 'خطای گفتگو');
+                  if (!response.body) throw new Error('پاسخ گفتگو دریافت نشد');
+                  const reader = response.body.getReader();
+                  const decoder = new TextDecoder();
+                  let buffer = '';
+                  const received: { thread: Thread | null } = { thread: null };
+                  const handle = (line: string) => {
+                        if (!line.trim()) return;
+                        const event = JSON.parse(line);
+                        if (event.type === 'step')
+                              setSteps((previous) => [...previous, event.step]);
+                        if (event.type === 'error') throw new Error(event.error);
+                        if (event.type === 'thread') received.thread = event.thread;
+                  };
+                  while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        buffer += decoder.decode(value, { stream: true });
+                        const lines = buffer.split('\n');
+                        buffer = lines.pop() ?? '';
+                        lines.forEach(handle);
+                  }
+                  if (buffer) handle(buffer);
+                  const t = received.thread;
+                  if (!t) throw new Error('گفتگو کامل نشد');
                   await mutate(`${base}/threads/${t.id}`, t, { revalidate: false });
                   mutate(`${base}/threads`);
                   if (t.id !== threadId) onThreadChange(t.id);
@@ -162,21 +202,39 @@ export default function ChatView({
 
       return (
             <div className={`chat-view ${large ? 'large' : ''}`}>
+                  <div className="chat-context-bar">
+                        <span className="badge accent">
+                              {src === '__global__'
+                                    ? 'همه منابع و موقعیت‌ها'
+                                    : `موقعیت فعلی · ${src}`}
+                        </span>
+                        {src !== '__global__' && (
+                              <Button asChild variant="outline" size="sm">
+                                    <Link href="/assistant">رفتن به دستیار سراسری</Link>
+                              </Button>
+                        )}
+                  </div>
                   <div className="chat-msgs" ref={box}>
                         {!msgs.length && !busy && (
-                              <div className="stack">
-                                    <div className="small muted">
-                                          دستیار متن آگهی، شرایط، خلاصهٔ همهٔ رزومه‌ها و گفتگوهای دیگر
-                                          همین آگهی را می‌داند. مستقیم بپرسید، یا بخواهید خروجی اکسل
-                                          بدهد. برای بررسی رزومهٔ کامل، آن را در جدول انتخاب کنید یا
-                                          نام فرد را بنویسید.
-                                    </div>
-                                    <div className="suggest">
-                                          {SUGGEST.map((s) => (
-                                                <button key={s} onClick={() => send(s)}>
-                                                      {s}
-                                                </button>
-                                          ))}
+                              <div className="msg assistant">
+                                    <p>
+                                          {src === '__global__'
+                                                ? 'من داده‌های ذخیره‌شدهٔ همهٔ منابع را در این محدوده بررسی می‌کنم. از اینجا شروع کنید:'
+                                                : 'در این گفتگو روی همین موقعیت شغلی تمرکز می‌کنم. از اینجا شروع کنید:'}
+                                    </p>
+                                    <div className="chat-controls">
+                                          {(src === '__global__' ? GLOBAL_SUGGEST : SUGGEST).map(
+                                                (suggestion) => (
+                                                      <Button
+                                                            key={suggestion}
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => send(suggestion)}
+                                                      >
+                                                            {suggestion}
+                                                      </Button>
+                                                ),
+                                          )}
                                     </div>
                               </div>
                         )}
@@ -193,9 +251,76 @@ export default function ChatView({
                                     {m.exports?.map((t) => (
                                           <ExportCard key={t.id} t={t} />
                                     ))}
+                                    {m.controls?.map((control, index) =>
+                                          control.action === 'navigate' ? (
+                                                <Button
+                                                      key={index}
+                                                      asChild
+                                                      variant="outline"
+                                                      size="sm"
+                                                >
+                                                      <Link href={control.value}>
+                                                            {control.label}
+                                                      </Link>
+                                                </Button>
+                                          ) : (
+                                                <Button
+                                                      key={index}
+                                                      variant="outline"
+                                                      size="sm"
+                                                      onClick={() => send(control.value)}
+                                                >
+                                                      {control.label}
+                                                </Button>
+                                          ),
+                                    )}
+                                    {m.steps?.length ? (
+                                          <details className="chat-steps">
+                                                <summary>مراحل انجام پاسخ</summary>
+                                                <ol>
+                                                      {m.steps.map((step) => (
+                                                            <li key={step}>
+                                                                  {step === 'context'
+                                                                        ? 'داده‌های محدوده بارگذاری شد'
+                                                                        : step === 'model'
+                                                                          ? 'پاسخ هوش مصنوعی دریافت شد'
+                                                                          : 'پاسخ در گفتگو ذخیره شد'}
+                                                            </li>
+                                                      ))}
+                                                </ol>
+                                          </details>
+                                    ) : null}
                               </div>
                         ))}
-                        {busy && <div className="typing">در حال نوشتن…</div>}
+                        {(busy || steps.length > 0) && (
+                              <details
+                                    key={busy ? 'running' : 'finished'}
+                                    className="chat-steps"
+                                    open={busy || undefined}
+                              >
+                                    <summary>
+                                          {busy
+                                                ? 'در حال انجام درخواست…'
+                                                : err
+                                                  ? 'درخواست کامل نشد'
+                                                  : 'مراحل انجام درخواست'}
+                                    </summary>
+                                    <ol>
+                                          {steps.map((step, index) => (
+                                                <li key={index}>
+                                                      {step === 'request'
+                                                            ? 'درخواست در سرور دریافت شد'
+                                                            : step === 'context'
+                                                              ? 'داده‌های محدوده بارگذاری شد'
+                                                              : step === 'model'
+                                                                ? 'در حال دریافت پاسخ هوش مصنوعی'
+                                                                : 'پاسخ ذخیره شد'}
+                                                </li>
+                                          ))}
+                                    </ol>
+                              </details>
+                        )}
+                        {busy && <div className="typing">در حال پاسخ‌گویی…</div>}
                   </div>
                   <form
                         className="chat-form"
@@ -213,6 +338,16 @@ export default function ChatView({
                               </div>
                         )}
                         {err && <div className="error-text">{err}</div>}
+                        {err && (
+                              <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => send(text)}
+                              >
+                                    تلاش مجدد
+                              </Button>
+                        )}
                         <textarea
                               className="textarea"
                               rows={large ? 3 : 2}

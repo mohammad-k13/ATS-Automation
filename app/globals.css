@@ -2139,3 +2139,29 @@ input[type='range'].partial-range {
     margin-inline-start: 44px;
   }
 }
+
+/* Assistant context and backend progress */
+.assistant-context-picker,
+.chat-context-bar,
+.chat-controls,
+.assistant-job-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.assistant-context-picker { margin-block: 12px 18px; }
+.assistant-context-picker select { width: auto; min-width: 150px; }
+.assistant-job-links { max-height: 150px; overflow: auto; }
+.chat-context-bar { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.chat-controls { margin-top: 10px; }
+.chat-steps {
+  margin-block: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  font-size: 12px;
+}
+.chat-steps summary { cursor: pointer; }
+.chat-steps ol { margin-block: 8px 0; padding-inline-start: 20px; }

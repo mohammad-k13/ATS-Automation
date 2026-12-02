@@ -4,7 +4,39 @@ import type { ChatMessage } from '../domain/score';
 import type { Row, ThreadRow } from '../infra/db';
 import { EXPORT_INSTRUCTIONS, extractExports, type ExportTable } from '../infra/exports';
 import { jobContext, jobContextText } from './job-settings';
-import { db, parse, STATUS_FA, UserError } from './state';
+import { db, parse, sources, STATUS_FA, UserError } from './state';
+
+export const GLOBAL_CONTEXT = '__global__';
+export type ChatStep = 'context' | 'model' | 'saved';
+export type ChatProgress = (step: ChatStep) => void;
+
+/** Known contexts from configured sources, cached jobs, and stored candidates. */
+export function assistantContexts() {
+      const allowed = sources().map((source) => source.name);
+      const jobs = new Map<string, { source: string; id: string; title: string; unit: string }>();
+      for (const source of allowed) {
+            for (const job of db().getKv<{ id: string; title: string }[]>(`jobs:${source}`)
+                  ?.value ?? [])
+                  jobs.set(`${source}:${job.id}`, {
+                        source,
+                        id: job.id,
+                        title: job.title,
+                        unit: db().getUnit(source, job.id),
+                  });
+            for (const row of db().report(source, {})) {
+                  if (!row.job_id) continue;
+                  const key = `${source}:${row.job_id}`;
+                  if (!jobs.has(key))
+                        jobs.set(key, {
+                              source,
+                              id: row.job_id,
+                              title: row.job ?? row.job_id,
+                              unit: row.unit ?? '',
+                        });
+            }
+      }
+      return { sources: allowed, jobs: [...jobs.values()] };
+}
 
 function candidateLine(r: Row) {
       const res = parse(r.result_json);
@@ -20,6 +52,7 @@ export interface ChatMsg {
       content: string;
       exports?: ExportTable[];
       at?: string;
+      steps?: ChatStep[];
 }
 const threadOut = (t: ThreadRow) => {
       const messages: ChatMsg[] = JSON.parse(t.messages_json);
@@ -100,7 +133,10 @@ export async function chatInThread(
       threadId: string | null,
       message: string,
       focusIds: string[] = [],
+      onProgress?: ChatProgress,
 ) {
+      if (src === GLOBAL_CONTEXT && jobId === GLOBAL_CONTEXT)
+            return chatGlobally(threadId, message, onProgress);
       const chat = getChat();
       if (!chat) throw new UserError('هوش مصنوعی تنظیم نشده (OMNIROUTE_* در .env)');
       if (!message.trim()) throw new UserError('پیام خالی است');
@@ -110,6 +146,7 @@ export async function chatInThread(
       const history: ChatMsg[] = JSON.parse(thread.messages_json);
 
       const ctx = await jobContext(src, jobId);
+      onProgress?.('context');
       const rows = ctx.rows;
       // full resumes for selected candidates and anyone named in the message
       const named = rows.filter(
@@ -165,6 +202,7 @@ ${EXPORT_INSTRUCTIONS}`;
             ...history.slice(-20).map((m) => ({ role: m.role, content: asText(m) })),
             { role: 'user', content: message },
       ];
+      onProgress?.('model');
       const raw = await chat(system, turns, 3000);
       const { text, exports, errors } = extractExports(raw, rows, ctx.meta.unit);
       const answer = [
@@ -181,9 +219,66 @@ ${EXPORT_INSTRUCTIONS}`;
                   role: 'assistant',
                   content: answer,
                   exports: exports.length ? exports : undefined,
+                  steps: ['context', 'model', 'saved'],
                   at: now,
             },
       ];
       db().saveThread(thread.id, { messages: saved });
+      onProgress?.('saved');
       return getThread(src, jobId, thread.id);
+}
+
+async function chatGlobally(threadId: string | null, message: string, onProgress?: ChatProgress) {
+      if (!message.trim()) throw new UserError('پیام خالی است');
+      const chat = getChat();
+      if (!chat) throw new UserError('هوش مصنوعی تنظیم نشده (OMNIROUTE_* در .env)');
+      const thread = threadId
+            ? ownThread(GLOBAL_CONTEXT, GLOBAL_CONTEXT, threadId)
+            : db().createThread(
+                    GLOBAL_CONTEXT,
+                    GLOBAL_CONTEXT,
+                    message.trim().replace(/\s+/g, ' ').slice(0, 48),
+              );
+      const history: ChatMsg[] = JSON.parse(thread.messages_json);
+      const available = sources().map((source) => source.name);
+      const rows = available.flatMap((source) => db().report(source, {}));
+      const jobs = assistantContexts().jobs;
+      onProgress?.('context');
+      const counts = Object.fromEntries(
+            available.map((source) => [source, rows.filter((row) => row.source === source).length]),
+      );
+      const byStatus = Object.fromEntries(
+            ['accepted', 'partial', 'rejected', 'pending', 'error'].map((status) => [
+                  status,
+                  rows.filter((row) => row.decision === status).length,
+            ]),
+      );
+      const byUnit = Object.fromEntries(
+            [...new Set(rows.map((row) => row.unit || 'نامشخص'))].map((unit) => [
+                  unit,
+                  rows.filter((row) => (row.unit || 'نامشخص') === unit).length,
+            ]),
+      );
+      const system = `تو دستیار سراسری سامانه جذب هستی. فقط از داده‌های زیر پاسخ بده و اطلاعاتی را که نداری حدس نزن. به فارسی و کوتاه جواب بده. داده‌ها ممکن است خلاصه و محدود باشند؛ برای شمارش دقیق فقط از تعدادهای محاسبه‌شدهٔ Backend استفاده کن، نه از تعداد ردیف‌های نمونه. درخواست‌های اجرای گزارش، خروجی فایل یا نوشتن در Google Sheets را خودت اجراشده اعلام نکن؛ این عملیات در مراحل بعد به ابزارهای Backend وصل می‌شوند.\nمنابع: ${JSON.stringify(available)}\nتعداد کل: ${rows.length}\nتعداد هر منبع: ${JSON.stringify(counts)}\nتعداد هر وضعیت: ${JSON.stringify(byStatus)}\nتعداد هر واحد: ${JSON.stringify(byUnit)}\nموقعیت‌های شغلی: ${JSON.stringify(jobs.slice(0, 100))}\nنمونه کارجویان (حداکثر ۱۰۰ نفر): ${JSON.stringify(rows.slice(0, 100).map((row) => ({ source: row.source, name: row.name, job: row.job, unit: row.unit, status: STATUS_FA[row.decision], score: row.score })))}`;
+      const turns: ChatMessage[] = [
+            ...history.slice(-20).map((item) => ({ role: item.role, content: item.content })),
+            { role: 'user', content: message },
+      ];
+      onProgress?.('model');
+      const answer = await chat(system, turns, 3000);
+      const now = new Date().toISOString();
+      db().saveThread(thread.id, {
+            messages: [
+                  ...history,
+                  { role: 'user', content: message, at: now },
+                  {
+                        role: 'assistant',
+                        content: answer,
+                        steps: ['context', 'model', 'saved'],
+                        at: now,
+                  },
+            ],
+      });
+      onProgress?.('saved');
+      return getThread(GLOBAL_CONTEXT, GLOBAL_CONTEXT, thread.id);
 }

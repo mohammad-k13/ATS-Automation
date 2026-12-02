@@ -30,6 +30,7 @@ function useCrumbs(): BreadcrumbEntry[] {
 
       if (path.startsWith('/settings')) return [home, { label: 'تنظیمات و اتصال‌ها' }];
       if (path.startsWith('/tasks')) return [home, { label: 'وظایف' }];
+      if (path.startsWith('/assistant')) return [home, { label: 'دستیار استخدام' }];
       if (path.startsWith('/report')) {
             const crumbs: BreadcrumbEntry[] = [home];
             if (src) crumbs.push({ label: `آگهی‌های ${platformName(src)}`, href: `/p/${src}` });
